@@ -6,9 +6,7 @@ allprojects {
 }
 
 val newBuildDir: Directory =
-    rootProject.layout.buildDirectory
-        .dir("../../build")
-        .get()
+    objects.directoryProperty().fileValue(file("C:\\student-companion-build")).get()
 rootProject.layout.buildDirectory.value(newBuildDir)
 
 subprojects {

@@ -20,7 +20,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 2, vsync: this);
   }
 
   @override
@@ -32,88 +32,170 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen>
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
-    final announcementsProvider = context.watch<AnnouncementsProvider>();
-    final allAnnouncements = announcementsProvider.all;
-    final myCoursesAnnouncements = user != null
-        ? announcementsProvider.getForCourses(user.courses)
+    final provider = context.watch<AnnouncementsProvider>();
+    final allAnnouncements = user != null
+        ? provider.getForCourses(user.courses)
         : <Announcement>[];
-    final unreadAnnouncements = announcementsProvider.unread;
+    final unreadAnnouncements =
+        allAnnouncements.where((a) => !a.isRead).toList();
+    final readAnnouncements =
+        allAnnouncements.where((a) => a.isRead).toList();
+    final hasUnread = unreadAnnouncements.isNotEmpty;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFF),
       appBar: AppBar(
-        title: const Text('All Announcements'),
+        title: Row(
+          children: [
+            const Text('Announcements'),
+            if (hasUnread) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A73E8),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${unreadAnnouncements.length}',
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.filter_list_rounded),
-            onPressed: () {},
-          ),
+          if (hasUnread)
+            TextButton.icon(
+              icon: const Icon(Icons.done_all_rounded, size: 18),
+              label: Text('Mark All Read',
+                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600)),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF1A73E8),
+              ),
+              onPressed: () async {
+                await provider.markAllAsRead();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('All announcements marked as read',
+                          style: GoogleFonts.inter()),
+                      backgroundColor: const Color(0xFF43A047),
+                      behavior: SnackBarBehavior.floating,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                  );
+                }
+              },
+            ),
         ],
         bottom: TabBar(
           controller: _tabController,
+          labelStyle:
+              GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700),
+          unselectedLabelStyle:
+              GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w400),
           labelColor: const Color(0xFF1A73E8),
           unselectedLabelColor: Colors.grey,
           indicatorColor: const Color(0xFF1A73E8),
           indicatorWeight: 3,
-          labelStyle: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600),
-          unselectedLabelStyle: GoogleFonts.inter(fontSize: 13),
           tabs: [
-            const Tab(text: 'All'),
-            const Tab(text: 'My Courses'),
             Tab(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text('Unread'),
-                  if (unreadAnnouncements.isNotEmpty) ...[
+                  if (hasUnread) ...[
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      width: 20,
+                      height: 20,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1A73E8),
+                        color: const Color(0xFFFF6B35),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Text(
-                        '${unreadAnnouncements.length}',
-                        style: GoogleFonts.inter(fontSize: 10, color: Colors.white, fontWeight: FontWeight.w700),
+                      child: Center(
+                        child: Text(
+                          '${unreadAnnouncements.length}',
+                          style: GoogleFonts.inter(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ],
               ),
             ),
+            const Tab(text: 'All'),
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _AnnouncementList(announcements: allAnnouncements),
-          _AnnouncementList(announcements: myCoursesAnnouncements),
-          _AnnouncementList(announcements: unreadAnnouncements),
-        ],
-      ),
+      body: provider.isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: Color(0xFF1A73E8)))
+          : TabBarView(
+              controller: _tabController,
+              children: [
+                // Unread tab
+                _AnnouncementList(
+                  announcements: unreadAnnouncements,
+                  emptyMessage: '🎉 You\'re all caught up!\nNo unread announcements.',
+                  showDeleteHint: false,
+                ),
+                // All tab
+                _AnnouncementList(
+                  announcements: allAnnouncements,
+                  emptyMessage:
+                      '📭 No announcements yet.\nCheck back after class!',
+                  showDeleteHint: allAnnouncements.isNotEmpty,
+                ),
+              ],
+            ),
     );
   }
 }
 
+// ─── List widget ──────────────────────────────────────────────────────────────
+
 class _AnnouncementList extends StatelessWidget {
   final List<Announcement> announcements;
+  final String emptyMessage;
+  final bool showDeleteHint;
 
-  const _AnnouncementList({required this.announcements});
+  const _AnnouncementList({
+    required this.announcements,
+    required this.emptyMessage,
+    this.showDeleteHint = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (announcements.isEmpty) {
       return Center(
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.campaign_outlined, size: 56, color: Colors.grey.shade300),
-            const SizedBox(height: 12),
+            const SizedBox(height: 32),
+            Icon(Icons.notifications_none_rounded,
+                size: 64, color: Colors.grey.shade300),
+            const SizedBox(height: 16),
             Text(
-              'No announcements here',
-              style: GoogleFonts.inter(color: Colors.grey, fontSize: 14),
+              emptyMessage,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 14,
+                color: Colors.grey.shade500,
+                height: 1.6,
+              ),
             ),
           ],
         ),
@@ -121,152 +203,151 @@ class _AnnouncementList extends StatelessWidget {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: announcements.length,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: announcements.length + (showDeleteHint ? 1 : 0),
       itemBuilder: (context, index) {
-        return _AnnouncementCard(announcement: announcements[index]);
+        if (showDeleteHint && index == 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8, top: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.swipe_left_rounded,
+                    size: 14, color: Colors.grey.shade400),
+                const SizedBox(width: 4),
+                Text(
+                  'Swipe left to delete',
+                  style: GoogleFonts.inter(
+                      fontSize: 11, color: Colors.grey.shade400),
+                ),
+              ],
+            ),
+          );
+        }
+        final announcement =
+            announcements[showDeleteHint ? index - 1 : index];
+        return _AnnouncementCard(announcement: announcement);
       },
     );
   }
 }
+
+// ─── Card with swipe-to-delete ────────────────────────────────────────────────
 
 class _AnnouncementCard extends StatelessWidget {
   final Announcement announcement;
 
   const _AnnouncementCard({required this.announcement});
 
-  Color get _courseColor {
-    final colors = [
-      const Color(0xFF1A73E8),
-      const Color(0xFF00BCD4),
-      const Color(0xFFFF6B35),
-      const Color(0xFF9C27B0),
-      const Color(0xFF43A047),
-    ];
-    return colors[announcement.course.hashCode % colors.length];
-  }
-
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        context.read<AnnouncementsProvider>().markAsRead(announcement.id);
-        _showDetail(context);
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+    final provider = context.read<AnnouncementsProvider>();
+
+    return Dismissible(
+      key: Key(announcement.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: announcement.isRead ? Colors.white : const Color(0xFFF0F7FF),
+          color: const Color(0xFFEF5350),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: announcement.isRead ? Colors.grey.shade100 : const Color(0xFF1A73E8).withOpacity(0.3),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: _courseColor.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Icon(Icons.campaign_rounded, color: _courseColor, size: 22),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: _courseColor.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          announcement.course,
-                          style: GoogleFonts.inter(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: _courseColor,
-                          ),
-                        ),
-                      ),
-                      if (!announcement.isRead) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF1A73E8),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    announcement.title,
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: announcement.isRead ? FontWeight.w500 : FontWeight.w700,
-                      color: const Color(0xFF1A1A2E),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    announcement.message,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(fontSize: 12, color: Colors.grey.shade600),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    DateFormat('MMM d, yyyy • h:mm a').format(announcement.postedAt),
-                    style: GoogleFonts.inter(fontSize: 11, color: Colors.grey.shade400),
-                  ),
-                ],
-              ),
-            ),
+            Icon(Icons.delete_rounded, color: Colors.white, size: 24),
+            SizedBox(height: 4),
+            Text('Delete',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600)),
           ],
         ),
+      ),
+      confirmDismiss: (_) async {
+        return await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Text('Delete Announcement',
+                style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+            content: Text(
+              'Remove "${announcement.title}" from your announcements?',
+              style: GoogleFonts.inter(fontSize: 14),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text('Cancel',
+                    style: GoogleFonts.inter(color: Colors.grey)),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFEF5350),
+                  minimumSize: const Size(80, 36),
+                ),
+                child:
+                    Text('Delete', style: GoogleFonts.inter(fontSize: 13)),
+              ),
+            ],
+          ),
+        );
+      },
+      onDismissed: (_) async {
+        await provider.deleteAnnouncement(announcement.id);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Announcement deleted',
+                  style: GoogleFonts.inter(fontSize: 13)),
+              backgroundColor: const Color(0xFF455A64),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+              action: SnackBarAction(
+                label: 'OK',
+                textColor: Colors.white,
+                onPressed: () {},
+              ),
+            ),
+          );
+        }
+      },
+      child: GestureDetector(
+        onTap: () {
+          if (!announcement.isRead) {
+            provider.markAsRead(announcement.id);
+          }
+          _showAnnouncementDetail(context, announcement);
+        },
+        child: _AnnouncementTile(announcement: announcement),
       ),
     );
   }
 
-  void _showDetail(BuildContext context) {
+  void _showAnnouncementDetail(BuildContext context, Announcement a) {
+    final courseColor = _courseColorFromName(a.course);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.65,
-        maxChildSize: 0.9,
+        initialChildSize: 0.75,
         minChildSize: 0.4,
-        expand: false,
-        builder: (_, controller) => SingleChildScrollView(
-          controller: controller,
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        maxChildSize: 0.95,
+        builder: (_, scrollController) => Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+          child: ListView(
+            controller: scrollController,
             children: [
               Center(
                 child: Container(
@@ -280,23 +361,24 @@ class _AnnouncementCard extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: _courseColor.withOpacity(0.1),
+                  color: courseColor.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  announcement.course,
+                  a.course,
                   style: GoogleFonts.inter(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: _courseColor,
+                    color: courseColor,
                   ),
                 ),
               ),
               const SizedBox(height: 12),
               Text(
-                announcement.title,
+                a.title,
                 style: GoogleFonts.inter(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -305,12 +387,12 @@ class _AnnouncementCard extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'Posted by ${announcement.postedBy} • ${DateFormat('MMM d, yyyy h:mm a').format(announcement.postedAt)}',
+                'Posted by ${a.postedBy} • ${DateFormat('MMM d, yyyy h:mm a').format(a.postedAt)}',
                 style: GoogleFonts.inter(fontSize: 12, color: Colors.grey),
               ),
               const SizedBox(height: 16),
               Text(
-                announcement.message,
+                a.message,
                 style: GoogleFonts.inter(
                   fontSize: 15,
                   color: const Color(0xFF1A1A2E),
@@ -323,4 +405,181 @@ class _AnnouncementCard extends StatelessWidget {
       ),
     );
   }
+}
+
+// ─── Tile widget ──────────────────────────────────────────────────────────────
+
+class _AnnouncementTile extends StatelessWidget {
+  final Announcement announcement;
+  const _AnnouncementTile({required this.announcement});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = announcement;
+    final courseColor = _courseColorFromName(a.course);
+    final isUnread = !a.isRead;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isUnread ? Colors.white : Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isUnread
+              ? const Color(0xFF1A73E8).withOpacity(0.3)
+              : Colors.grey.shade200,
+          width: isUnread ? 1.5 : 1,
+        ),
+        boxShadow: isUnread
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF1A73E8).withOpacity(0.08),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Coloured left bar + unread dot
+          Column(
+            children: [
+              if (isUnread)
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF1A73E8),
+                    shape: BoxShape.circle,
+                  ),
+                )
+              else
+                const SizedBox(width: 8, height: 8),
+              const SizedBox(height: 4),
+              Container(
+                width: 4,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: courseColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Course chip
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: courseColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    a.course,
+                    style: GoogleFonts.inter(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: courseColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                // Title
+                Text(
+                  a.title,
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight:
+                        isUnread ? FontWeight.w700 : FontWeight.w500,
+                    color: const Color(0xFF1A1A2E),
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                // Message preview
+                Text(
+                  a.message,
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    color: Colors.grey.shade600,
+                    height: 1.4,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(Icons.person_outline_rounded,
+                        size: 12, color: Colors.grey.shade400),
+                    const SizedBox(width: 3),
+                    Text(
+                      a.postedBy,
+                      style: GoogleFonts.inter(
+                          fontSize: 11, color: Colors.grey.shade500),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(Icons.access_time_rounded,
+                        size: 12, color: Colors.grey.shade400),
+                    const SizedBox(width: 3),
+                    Text(
+                      DateFormat('MMM d, h:mm a').format(a.postedAt),
+                      style: GoogleFonts.inter(
+                          fontSize: 11, color: Colors.grey.shade500),
+                    ),
+                    if (isUnread) ...[
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1A73E8).withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'NEW',
+                          style: GoogleFonts.inter(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF1A73E8),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.chevron_right_rounded,
+              color: Colors.grey.shade300, size: 20),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+Color _courseColorFromName(String name) {
+  final colors = [
+    const Color(0xFF1A73E8),
+    const Color(0xFF00BCD4),
+    const Color(0xFFFF6B35),
+    const Color(0xFF43A047),
+    const Color(0xFF8E24AA),
+    const Color(0xFFE53935),
+    const Color(0xFFFFB300),
+  ];
+  return colors[name.hashCode.abs() % colors.length];
 }

@@ -1,15 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import '../../providers/announcements_provider.dart';
 
-class LecturerShell extends StatelessWidget {
+class LecturerShell extends StatefulWidget {
   final Widget child;
   const LecturerShell({super.key, required this.child});
 
+  @override
+  State<LecturerShell> createState() => _LecturerShellState();
+}
+
+class _LecturerShellState extends State<LecturerShell> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<AnnouncementsProvider>().startListeningAll();
+    });
+  }
+
+  @override
+  void dispose() {
+    context.read<AnnouncementsProvider>().stopListening();
+    super.dispose();
+  }
+
   int _locationToIndex(String location) {
     if (location.startsWith('/lecturer/manage-announcements') ||
-        location.startsWith('/lecturer/create-announcement')) { return 1; }
-    if (location.startsWith('/lecturer/profile')) { return 2; }
+        location.startsWith('/lecturer/create-announcement')) {
+      return 1;
+    }
+    if (location.startsWith('/lecturer/profile')) return 2;
     return 0;
   }
 
@@ -19,7 +42,7 @@ class LecturerShell extends StatelessWidget {
     final currentIndex = _locationToIndex(location);
 
     return Scaffold(
-      body: child,
+      body: widget.child,
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -45,7 +68,7 @@ class LecturerShell extends StatelessWidget {
                 ),
                 _NavItem(
                   icon: Icons.campaign_rounded,
-                  label: 'My Courses',
+                  label: 'Announcements',
                   selected: currentIndex == 1,
                   onTap: () => context.go('/lecturer/manage-announcements'),
                 ),
@@ -63,6 +86,7 @@ class LecturerShell extends StatelessWidget {
     );
   }
 }
+
 
 class _NavItem extends StatelessWidget {
   final IconData icon;

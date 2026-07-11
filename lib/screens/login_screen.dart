@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -49,17 +50,31 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
+    auth.clearError();
     final success = await auth.login(
       _emailController.text.trim(),
       _passwordController.text,
       _selectedRole,
     );
-    if (success && mounted) {
+    if (!mounted) return;
+    if (success) {
       if (_selectedRole == UserRole.student) {
         context.go('/select-course');
       } else {
         context.go('/lecturer/dashboard');
       }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            auth.errorMessage ?? 'Login failed. Please try again.',
+            style: GoogleFonts.inter(),
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
     }
   }
 
@@ -106,18 +121,14 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                             ],
                           ),
-                          child: const Center(
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Icon(Icons.school_rounded, size: 38, color: Colors.white),
-                                Positioned(
-                                  bottom: 12,
-                                  right: 12,
-                                  child: Icon(Icons.notifications_rounded, size: 16, color: Color(0xFFFFC107)),
-                                ),
-                              ],
+                          child: SvgPicture.asset(
+                            'assets/logo.svg',
+                            colorFilter: const ColorFilter.mode(
+                              Colors.white,
+                              BlendMode.srcIn,
                             ),
+                            width: 42,
+                            height: 42,
                           ),
                         ),
                       ),
@@ -274,7 +285,7 @@ class _LoginScreenState extends State<LoginScreen>
                               style: GoogleFonts.inter(color: Colors.grey.shade600),
                             ),
                             GestureDetector(
-                              onTap: () {},
+                              onTap: () => context.go('/register'),
                               child: Text(
                                 'Sign up',
                                 style: GoogleFonts.inter(

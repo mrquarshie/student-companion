@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
+import '../models/user_model.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -46,10 +50,37 @@ class _SplashScreenState extends State<SplashScreen>
     _logoController.forward().then((_) {
       _textController.forward().then((_) {
         Future.delayed(const Duration(milliseconds: 800), () {
-          if (mounted) context.go('/login');
+          if (!mounted) return;
+          _navigateBasedOnAuth();
         });
       });
     });
+  }
+
+  Future<void> _navigateBasedOnAuth() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    
+    // Wait for auth check to finish if it's currently loading
+    while (authProvider.isLoading) {
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+
+    if (!mounted) return;
+
+    if (authProvider.isLoggedIn) {
+      final user = authProvider.currentUser!;
+      if (user.role == UserRole.student) {
+        if (user.courses.isEmpty) {
+          context.go('/select-course');
+        } else {
+          context.go('/student/dashboard');
+        }
+      } else {
+        context.go('/lecturer/dashboard');
+      }
+    } else {
+      context.go('/login');
+    }
   }
 
   @override
@@ -89,19 +120,15 @@ class _SplashScreenState extends State<SplashScreen>
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.15),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white.withOpacity(0.3), width: 2),
+                    border: Border.all(
+                        color: Colors.white.withOpacity(0.3), width: 2),
                   ),
-                  child: const Center(
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Icon(Icons.school_rounded, size: 52, color: Colors.white),
-                        Positioned(
-                          bottom: 18,
-                          right: 18,
-                          child: Icon(Icons.notifications_rounded, size: 24, color: Color(0xFFFFC107)),
-                        ),
-                      ],
+                  padding: const EdgeInsets.all(22),
+                  child: SvgPicture.asset(
+                    'assets/logo.svg',
+                    colorFilter: const ColorFilter.mode(
+                      Colors.white,
+                      BlendMode.srcIn,
                     ),
                   ),
                 ),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../screens/splash_screen.dart';
 import '../screens/login_screen.dart';
+import '../screens/register_screen.dart';
 import '../screens/select_course_screen.dart';
 import '../screens/student/student_shell.dart';
 import '../screens/student/dashboard_screen.dart';
@@ -16,12 +17,12 @@ import '../screens/lecturer/create_announcement_screen.dart';
 import '../screens/lecturer/manage_announcements_screen.dart';
 import '../screens/lecturer/lecturer_profile_screen.dart';
 
-final _rootNavigatorKey = GlobalKey<NavigatorState>();
+final rootNavigatorKey = GlobalKey<NavigatorState>();
 final _studentShellKey = GlobalKey<NavigatorState>();
 final _lecturerShellKey = GlobalKey<NavigatorState>();
 
 final appRouter = GoRouter(
-  navigatorKey: _rootNavigatorKey,
+  navigatorKey: rootNavigatorKey,
   initialLocation: '/splash',
   routes: [
     GoRoute(
@@ -31,6 +32,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/login',
       builder: (context, state) => const LoginScreen(),
+    ),
+    GoRoute(
+      path: '/register',
+      builder: (context, state) => const RegisterScreen(),
     ),
     GoRoute(
       path: '/select-course',

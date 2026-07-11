@@ -11,9 +11,12 @@ class LecturerDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
-    final announcementsCount = context.watch<AnnouncementsProvider>().all.length;
-
-    final courses = ['Database Systems (200)', 'Web Development (200)', 'Discrete Mathematics (200)'];
+    final announcementsProvider = context.watch<AnnouncementsProvider>();
+    // Only count announcements this lecturer posted
+    final myAnnouncementsCount = announcementsProvider.all
+        .where((a) => a.postedById == user?.uid)
+        .length;
+    final courses = user?.courses ?? [];
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFF),
@@ -78,7 +81,7 @@ class LecturerDashboardScreen extends StatelessWidget {
                       children: [
                         _StatCard(
                           label: 'Announcements',
-                          value: '$announcementsCount',
+                          value: '$myAnnouncementsCount',
                           icon: Icons.campaign_rounded,
                           color: const Color(0xFFFFC107),
                         ),

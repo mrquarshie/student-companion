@@ -1,96 +1,105 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/announcement_model.dart';
+import '../services/firestore_service.dart';
 
 class AnnouncementsProvider extends ChangeNotifier {
-  final List<Announcement> _announcements = [
-    Announcement(
-      id: '1',
-      title: 'Assignment 2 has been posted.',
-      message:
-          'Assignment 2 is now available. Please check the portal for details. Submission deadline is 24th May, 2024 by 11:59 PM.',
-      course: 'Database Systems',
-      level: '200 Level',
-      postedBy: 'Dr. Mensah',
-      postedAt: DateTime.now().subtract(const Duration(hours: 2)),
-      isRead: false,
-    ),
-    Announcement(
-      id: '2',
-      title: 'New lecture note uploaded.',
-      message:
-          'The lecture notes for Week 8 have been uploaded to the course portal. Please review before next class.',
-      course: 'Web Development',
-      level: '200 Level',
-      postedBy: 'Prof. Asante',
-      postedAt: DateTime.now().subtract(const Duration(hours: 5)),
-      isRead: true,
-    ),
-    Announcement(
-      id: '3',
-      title: 'Quiz next week Friday.',
-      message:
-          'Reminder: There will be a quiz on Discrete Mathematics next Friday covering chapters 4-6. Come prepared.',
-      course: 'Discrete Mathematics',
-      level: '200 Level',
-      postedBy: 'Dr. Owusu',
-      postedAt: DateTime.now().subtract(const Duration(days: 1)),
-      isRead: false,
-    ),
-    Announcement(
-      id: '4',
-      title: 'Midterm Exam Schedule Released',
-      message:
-          'The midterm examination schedule has been released. Data Structures midterm will be on 30th May, 2024 at 10:00 AM in Hall A.',
-      course: 'Data Structures',
-      level: '200 Level',
-      postedBy: 'Dr. Amoah',
-      postedAt: DateTime.now().subtract(const Duration(days: 2)),
-      isRead: true,
-    ),
-    Announcement(
-      id: '5',
-      title: 'Lab Session Cancelled',
-      message:
-          'The Computer Organization lab session scheduled for Thursday has been cancelled. A makeup session will be announced.',
-      course: 'Computer Organization',
-      level: '200 Level',
-      postedBy: 'Mr. Boateng',
-      postedAt: DateTime.now().subtract(const Duration(days: 3)),
-      isRead: false,
-    ),
-  ];
+  final FirestoreService _firestoreService = FirestoreService();
+
+  List<Announcement> _announcements = [];
+  StreamSubscription<List<Announcement>>? _subscription;
+  bool _isLoading = false;
 
   List<Announcement> get all => List.unmodifiable(_announcements);
+  bool get isLoading => _isLoading;
 
   List<Announcement> getForCourses(List<String> courses) {
-    return _announcements
-        .where((a) => courses.contains(a.course))
-        .toList();
+    return _announcements.where((a) => courses.contains(a.course)).toList();
   }
 
   List<Announcement> get unread =>
       _announcements.where((a) => !a.isRead).toList();
 
-  void addAnnouncement(Announcement a) {
-    _announcements.insert(0, a);
+  /// Start streaming announcements for a student's enrolled courses.
+  void startListeningForStudent(List<String> courses) {
+    _subscription?.cancel();
+    if (courses.isEmpty) {
+      _announcements = [];
+      notifyListeners();
+      return;
+    }
+    _isLoading = true;
+    notifyListeners();
+
+    _subscription =
+        _firestoreService.streamAnnouncementsForCourses(courses).listen(
+      (list) {
+        _announcements = list;
+        _isLoading = false;
+        notifyListeners();
+      },
+    );
+  }
+
+  /// Start streaming ALL announcements (for lecturers/courseReps).
+  void startListeningAll() {
+    _subscription?.cancel();
+    _isLoading = true;
+    notifyListeners();
+
+    _subscription = _firestoreService.streamAllAnnouncements().listen(
+      (list) {
+        _announcements = list;
+        _isLoading = false;
+        notifyListeners();
+      },
+    );
+  }
+
+  /// Stop the stream (e.g. on logout).
+  void stopListening() {
+    _subscription?.cancel();
+    _announcements = [];
     notifyListeners();
   }
 
-  void markAsRead(String id) {
+  /// Post a new announcement to Firestore.
+  Future<void> addAnnouncement(Announcement a) async {
+    await _firestoreService.addAnnouncement(a);
+    // The stream will automatically update _announcements.
+  }
+
+  /// Mark an announcement as read in Firestore.
+  Future<void> markAsRead(String id) async {
+    await _firestoreService.markAnnouncementRead(id);
+    // Optimistically update local state
     final idx = _announcements.indexWhere((a) => a.id == id);
     if (idx != -1) {
-      final old = _announcements[idx];
-      _announcements[idx] = Announcement(
-        id: old.id,
-        title: old.title,
-        message: old.message,
-        course: old.course,
-        level: old.level,
-        postedBy: old.postedBy,
-        postedAt: old.postedAt,
-        isRead: true,
-      );
+      _announcements[idx] = _announcements[idx].copyWithRead();
       notifyListeners();
     }
+  }
+
+  /// Mark all announcements as read.
+  Future<void> markAllAsRead() async {
+    final unreadIds = _announcements.where((a) => !a.isRead).map((a) => a.id).toList();
+    for (final id in unreadIds) {
+      await _firestoreService.markAnnouncementRead(id);
+    }
+    _announcements = _announcements.map((a) => a.copyWithRead()).toList();
+    notifyListeners();
+  }
+
+  /// Delete an announcement (student removes it from their view).
+  Future<void> deleteAnnouncement(String id) async {
+    await _firestoreService.deleteAnnouncement(id);
+    _announcements.removeWhere((a) => a.id == id);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
   }
 }

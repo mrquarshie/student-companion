@@ -1,12 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app/router.dart';
 import 'providers/auth_provider.dart';
 import 'providers/announcements_provider.dart';
 import 'providers/assignments_provider.dart';
+import 'services/notification_service.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  // Share the router's root navigator key with NotificationService so
+  // notification taps can deep-link without a BuildContext.
+  NotificationService.navigatorKey = rootNavigatorKey;
+  await NotificationService().initialize();
+
   runApp(
     MultiProvider(
       providers: [
@@ -28,6 +37,8 @@ class EduNotifyApp extends StatelessWidget {
       title: 'EduNotify',
       debugShowCheckedModeBanner: false,
       routerConfig: appRouter,
+      // Expose navigatorKey so NotificationService can deep-link
+      // even when invoked from a background/terminated message handler.
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
@@ -80,7 +91,8 @@ class EduNotifyApp extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(color: Color(0xFF1A73E8), width: 1.5),
           ),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         ),
       ),
     );
